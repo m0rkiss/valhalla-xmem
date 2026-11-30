@@ -35,10 +35,13 @@ SAVES_DIR = DATA_ROOT / "saves"
 VKD3D_CACHE = DATA_ROOT / "vkd3d-cache"
 SETTINGS_FILE = DATA_ROOT / "launcher.json"
 LOG_FILE = BASE / "logs" / "play.log"
-EXE = BASE / "bin" / "victory.exe"
+# A packaged install (Nix, docs/NIXOS.md) names its read-only pieces, as play.sh reads them.
+EXE = Path(os.environ.get("VALHALLA_EXE") or BASE / "bin" / "victory.exe")
+MESA_LIB = Path(os.environ.get("VALHALLA_MESA_LIB") or BASE / "drivers" / "mesa" / "lib" / "libvulkan_radeon.so")
+DLLS = Path(os.environ.get("VALHALLA_DLLS") or BASE / "dlls")
 LAUNCH = REPO / "valhalla" / "play.sh"
 GAME_EXE_NAME = os.environ.get("GAME_EXE", "game.exe")
-FIDELITYFX = BASE / "dlls" / "fidelityfx"
+FIDELITYFX = DLLS / "fidelityfx"
 CAPTURES = DATA_ROOT / "captures"
 SHADER_CACHE = CACHE_DIR / "shaders"
 
@@ -226,12 +229,19 @@ def last_fps() -> str | None:
     return f"{float(fps):.1f} fps · {float(ms):.1f} ms a frame · {float(draws):.0f} draws"
 
 
+def wine_bin() -> str | None:
+    """The Wine play.sh uses: WINE_BIN, else wine on PATH, else /usr/bin/wine."""
+    wine = os.environ.get("WINE_BIN") or shutil.which("wine") or "/usr/bin/wine"
+    return wine if Path(wine).exists() else None
+
+
 def wine_version() -> str | None:
     """System Wine's version (xmem needs plain Wine: under Proton 11.0 the world stayed black)."""
-    if not Path("/usr/bin/wine").exists():
+    wine = wine_bin()
+    if wine is None:
         return None
     try:
-        return subprocess.run(["/usr/bin/wine", "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
+        return subprocess.run([wine, "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "?"
 
@@ -270,7 +280,7 @@ def system_info(game_dir: Path | None = None) -> list[tuple[str, str, bool]]:
     rows.append(("Graphics card", gpu, gpu != "?"))
     wine = wine_version()
     rows.append(("Wine", wine or "missing (system Wine 11.23 or newer)", wine is not None))
-    driver = (BASE / "drivers" / "mesa" / "lib" / "libvulkan_radeon.so").exists()
+    driver = MESA_LIB.exists()
     rows.append(("xmem driver", "found" if driver else "missing (valhalla/build.sh drivers)", driver))
     game = (game_dir or Settings.load().game_path()) / GAME_EXE_NAME
     rows.append(("Game files", str(game.parent) if game.exists() else f"missing in {game.parent}", game.exists()))

@@ -84,3 +84,8 @@ Thumbs.db
 /fix/
 *.log
 vkd3d-proton.cache*
+
+# Nix (flake.nix): build result links and direnv's cache
+/result
+/result-*
+/.direnv/

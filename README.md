@@ -51,7 +51,8 @@ The first two lines are 3 runs each. The other lines are single runs, and the sc
 
 ## Setup
 
-**Step by step, with the packages to install: [INSTALL.md](INSTALL.md).** In short:
+**Step by step, with the packages to install: [INSTALL.md](INSTALL.md).** On **NixOS**, the repository is a
+flake that builds and patches everything and installs a launcher: see [docs/NIXOS.md](docs/NIXOS.md). In short:
 
 Everything that is built, downloaded or derived goes to `VALHALLA_HOME`. The default is a folder
 `valhalla-xmem-home` beside this repository, never inside it.

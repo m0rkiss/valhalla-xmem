@@ -1,7 +1,8 @@
 # Installing Valhalla-xmem
 
 This guide was tested on an Arch-based distribution with a Radeon RX 9070 XT. Other distributions work if they
-have Wine 11.23 or newer; the package names below are Arch's.
+have Wine 11.23 or newer; the package names below are Arch's. **On NixOS, follow [docs/NIXOS.md](docs/NIXOS.md)
+instead** (a flake with a package, a NixOS module and a development shell).
 
 **You need your own dump of a title you own.** Nothing from any game is in this repository, and none can be
 downloaded through it.
