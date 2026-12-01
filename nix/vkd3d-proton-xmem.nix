@@ -9,6 +9,7 @@
   ninja,
   glslang,
   wine,
+  windows,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -51,6 +52,9 @@ stdenv.mkDerivation (finalAttrs: {
     glslang
     wine
   ];
+
+  # vkd3d-proton links winpthreads statically (-lpthread).
+  buildInputs = [ windows.pthreads ];
 
   mesonBuildType = "release";
   mesonFlags = [

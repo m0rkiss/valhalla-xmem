@@ -35,9 +35,9 @@ let
     "${sdk}/sdk/include/shared"
   ];
   libdirs = [
-    "${sdk}/crt/lib/x86_64"
-    "${sdk}/sdk/lib/ucrt/x86_64"
-    "${sdk}/sdk/lib/um/x86_64"
+    "${sdk}/crt/lib/x64"
+    "${sdk}/sdk/lib/ucrt/x64"
+    "${sdk}/sdk/lib/um/x64"
   ];
 in
 stdenvNoCC.mkDerivation {

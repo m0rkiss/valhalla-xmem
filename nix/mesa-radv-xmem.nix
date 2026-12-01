@@ -84,6 +84,8 @@ stdenv.mkDerivation (finalAttrs: {
     udev
   ];
 
+  # Meson defaults for "auto" features, as `valhalla/build.sh drivers` (nixpkgs forces them on).
+  mesonAutoFeatures = "auto";
   mesonBuildType = "release";
 
   mesonFlags = [
