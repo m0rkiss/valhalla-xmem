@@ -123,12 +123,16 @@ cleanup() {
   sleep 2; pkill -f '[v]ictory\.exe run' 2>/dev/null; "$WINESERVER_BIN" -k 2>/dev/null; sleep 2; pkill -9 -f '[v]ictory\.exe run' 2>/dev/null
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+trap 'echo "exit 130 (interrupted)" >> "$LOG"; exit 130' INT
+trap 'echo "exit 143 (terminated)" >> "$LOG"; exit 143' TERM
+trap 'echo "exit 129 (hang-up)" >> "$LOG"; exit 129' HUP
 cd "$H/bin"
-"${run[@]}" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g' >> "$LOG"
-rc=${PIPESTATUS[0]}
+# In the background and waited for: bash runs a trap only after a foreground command ends, so a signal
+# to play.sh alone (not to the game too) would wait for the game; `wait` returns at once.
+rcfile="$H/logs/.play-rc"; rm -f "$rcfile"
+{ "${run[@]}" 2>&1; echo $? > "$rcfile"; } | sed -u 's/\x1b\[[0-9;]*m//g' >> "$LOG" &
+wait $!
+rc=$(cat "$rcfile" 2>/dev/null || echo 1)
 cleanup
 echo "exit $rc" >> "$LOG"
 exit $rc
