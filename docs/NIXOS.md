@@ -113,7 +113,12 @@ sudo nixos-rebuild switch --flake .#my-pc
 The module installs the package and sets, with `mkDefault` (your own settings win):
 
 - `hardware.graphics.enable = true` (the Vulkan loader the game's Wine uses);
-- `hardware.steam-hardware.enable = true` (udev rules so DualSense/DualShock and other pads are usable).
+- `hardware.steam-hardware.enable = true` (udev rules so DualSense/DualShock and other pads are usable);
+- `programs.valhalla-xmem.ntsync` (on with Linux 6.14+, the default kernel is newer): loads the `ntsync`
+  kernel module and lets users open `/dev/ntsync`, see "Performance" below;
+- `programs.valhalla-xmem.gamemode` (on): `programs.gamemode.enable`, see "Performance" below.
+
+Both can be switched off: `programs.valhalla-xmem.ntsync = false;`, `programs.valhalla-xmem.gamemode = false;`.
 
 ### 3b. Only the package
 
@@ -146,6 +151,8 @@ environment.systemPackages = [ pkgs.valhalla-xmem ];
 programs.valhalla-xmem.package = (valhalla-xmem.lib.mkValhalla {
   inherit pkgs;            # with the overlay's licence settings (3c)
   profile = "release";     # "diag" (default: frame generation, diagnostics) or "release" (no frame generation)
+  cpuTarget = null;        # plain x86-64 instead of x86-64-v3 (AVX2); the titles need AVX2 anyway
+  optimizeDiag = false;    # the diag build as upstream compiles it (no LTO): builds faster
   fsr4Bridge = false;      # do not download GE-Proton for amdxc64.dll (FSR 4 then needs your own dlls/, section 6)
   # wine = pkgs.wineWow64Packages.unstable;  # another Wine; it must be 11.23 or newer
 }).valhalla-xmem;
@@ -209,6 +216,33 @@ All the variables of the README's "Settings" table work the same way. The log of
 **Controls:** controllers work through SDL (DualSense/DualShock, Xbox pads). Mouse and keyboard work as on
 a PC: click into the window to capture the mouse, Esc or P frees it. F3 shows or hides the stats panel.
 
+## Performance
+
+The runtime is limited by the CPU more than by the graphics card (FSR 4 barely changes the frame time),
+so what helps is on the CPU side. The package and the module do these by default:
+
+| What | Effect | How to check or switch off |
+|---|---|---|
+| `ntsync` kernel driver | Wine waits on the kernel's NT sync driver instead of a round trip to the wineserver for every wait: cheaper for a title with many threads | the first line of `logs/play.log` says `ntsync yes`; module: `programs.valhalla-xmem.ntsync = false` |
+| GameMode | the CPU governor goes to performance while the game runs | `logs/play.log`: `gamemode yes`; one run without: `GAMEMODE=0` |
+| `victory.exe` with release code generation | the diag build (needed for frame generation) is compiled with thin LTO and one code unit, as the release profile, and for x86-64-v3 (AVX2, as xmem's own build.sh) | `optimizeDiag = false`, `cpuTarget = null` (section 3, Variants) |
+| a 10 GB Mesa shader cache for the game | pipelines are not evicted and compiled again (Mesa's default is 1 GB) | `MESA_SHADER_CACHE_MAX_SIZE=...` |
+| the launcher pauses its animated background while the game runs | it repainted the whole window about 60 times a second, also behind the game | – |
+
+None of these was measured on a running title here (no AMD card in the build machine): compare with the
+stats panel (F3) before and after if you want numbers.
+
+Without the module, the same by hand:
+
+```nix
+boot.kernelModules = [ "ntsync" ];                                  # Linux 6.14 or newer
+services.udev.extraRules = ''KERNEL=="ntsync", MODE="0666"'';
+programs.gamemode.enable = true;
+```
+
+Also worth knowing: keep other heavy programs (browsers above all) closed while you play: 32 GB is the
+minimum.
+
 ## 6. Using your own DLLs
 
 The packaged DLLs are used unless **`VALHALLA_HOME/dlls/` exists**: then that folder is used instead, in
@@ -261,6 +295,8 @@ To build the packaged pieces from a checkout: `nix build .#victory`, `.#mesa-rad
 | no controller | the module sets `hardware.steam-hardware.enable`; without the module, set it yourself; log out and in once |
 | the launcher does not open (Qt platform plugin error) | start it from the package (`valhalla-xmem`), not with a plain `python3 valhalla.py` outside `nix develop` |
 | a very long first start | the pipelines are built once; later starts are quick |
+| `ntsync no` in the log | the module is off or the kernel older than 6.14; `ls -l /dev/ntsync` should show `crw-rw-rw-` |
+| game processes left after closing a terminal | should not happen any more (play.sh cleans up on Ctrl+C, Stop and a closed terminal); `wineserver -k` with `WINEPREFIX=~/.local/share/valhalla-xmem/prefix` ends them |
 | crash in the first minutes | the title's own code; start again |
 | hash mismatch for a download | an upstream file changed; please report it (every download is pinned) |
 

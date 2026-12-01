@@ -392,6 +392,18 @@ def run_window() -> int:
             self.timer = QTimer(self)
             self.timer.timeout.connect(self.step)
             self.timer.start(16)
+            self.paused = False
+
+        def set_paused(self, paused: bool) -> None:
+            """Stop the animation while the game runs: it repaints the whole window about
+            60 times a second (the drift never settles), CPU time the game needs."""
+            if paused == self.paused:
+                return
+            self.paused = paused
+            if paused:
+                self.timer.stop()
+            else:
+                self.timer.start(16)
 
         def layers(self) -> None:
             w, h = self.width(), self.height()
@@ -429,7 +441,7 @@ def run_window() -> int:
             return self._soft
 
         def step(self) -> None:
-            if not self.isVisible():
+            if not self.isVisible() or self.window().isMinimized():
                 return
             from PySide6.QtGui import QCursor
             pos = self.mapFromGlobal(QCursor.pos())
@@ -962,6 +974,7 @@ def run_window() -> int:
 
         def tick(self) -> None:
             running = bool(game_pids()) or (self.game is not None and self.game.poll() is None)
+            self.backdrop.set_paused(running)
             self.play_button.setEnabled(not running)
             self.stop_button.setEnabled(running)
             if running:

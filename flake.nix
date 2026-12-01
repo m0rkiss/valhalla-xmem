@@ -71,6 +71,8 @@
 
       # Every piece, built against a given nixpkgs (`pkgs`). Options:
       #   profile        "diag" (default: diagnostics build with frame generation) or "release"
+      #   cpuTarget      "x86-64-v3" (default; AVX2, which the titles need anyway) or null (plain x86-64)
+      #   optimizeDiag   build the diag profile with release code generation (thin LTO, default true)
       #   fsr4Bridge     take fsr4/amdxc64.dll from nixpkgs' GE-Proton (default true; a large download
       #                  once, but no Steam needed). false: FSR 4 needs VALHALLA_HOME/dlls (docs/NIXOS.md)
       #   wine           any Wine >= 11.23 (default: nixpkgs' wineWow64Packages.unstable, moved to 11.23
@@ -79,6 +81,8 @@
         {
           pkgs,
           profile ? "diag",
+          cpuTarget ? "x86-64-v3",
+          optimizeDiag ? true,
           fsr4Bridge ? true,
           wine ? null,
         }:
@@ -93,7 +97,12 @@
           # widl comes from a native Wine (any version; the small stable build from the cache).
           vkd3d-proton-xmem = pkgsMingw.callPackage ./nix/vkd3d-proton-xmem.nix { wine = pkgs.wine; };
           victory = pkgs.callPackage ./nix/victory.nix {
-            inherit rustToolchain profile;
+            inherit
+              rustToolchain
+              profile
+              cpuTarget
+              optimizeDiag
+              ;
             windows-sdk = pkgs.callPackage ./nix/windows-sdk.nix { };
             src = cargoSrc;
           };

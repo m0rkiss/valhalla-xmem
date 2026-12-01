@@ -12,6 +12,12 @@
   # "diag": diagnostics profile, scripted keys and frame generation (valhalla/build.sh's default).
   # "release": release profile with scripted keys, no frame generation (`valhalla/build.sh release`).
   profile ? "diag",
+  # Code generation for x86-64-v3 (AVX2, FMA, BMI2), as xmem's own build.sh: the titles are Zen 2 code
+  # and the runtime refuses CPUs without AVX2 anyway. null: plain x86-64, as cargo-xwin builds.
+  cpuTarget ? "x86-64-v3",
+  # The diag profile without LTO and with 16 code units links fast for development; for playing, give
+  # it the release profile's code generation (thin LTO, one unit). Takes a few minutes longer to build.
+  optimizeDiag ? true,
 }:
 
 assert lib.assertOneOf "profile" profile [
@@ -60,15 +66,22 @@ stdenvNoCC.mkDerivation {
   env = {
     CARGO_BUILD_TARGET = target;
     "CARGO_TARGET_${lib.toUpper envTarget}_LINKER" = "lld-link";
-    "CARGO_TARGET_${lib.toUpper envTarget}_RUSTFLAGS" = lib.concatMapStringsSep " " (
-      d: "-Clink-arg=/LIBPATH:${d}"
-    ) libdirs;
+    "CARGO_TARGET_${lib.toUpper envTarget}_RUSTFLAGS" = lib.concatStringsSep " " (
+      map (d: "-Clink-arg=/LIBPATH:${d}") libdirs
+      ++ lib.optional (cpuTarget != null) "-Ctarget-cpu=${cpuTarget}"
+    );
     "CC_${envTarget}" = "clang-cl";
     "CXX_${envTarget}" = "clang-cl";
     "AR_${envTarget}" = "llvm-lib";
     "ML_${envTarget}" = "llvm-ml -m64";
     "CFLAGS_${envTarget}" = "--target=${target} -Wno-unused-command-line-argument -fuse-ld=lld-link ${includes}";
     "CXXFLAGS_${envTarget}" = "--target=${target} -Wno-unused-command-line-argument -fuse-ld=lld-link ${includes}";
+  }
+  // lib.optionalAttrs (profile == "diag" && optimizeDiag) {
+    CARGO_PROFILE_DIAG_LTO = "thin";
+    CARGO_PROFILE_DIAG_CODEGEN_UNITS = "1";
+  }
+  // {
     # The policy marker in the sources (.victory-root) only concerns game data; nothing is written there.
     CARGO_TARGET_DIR = "target";
   };

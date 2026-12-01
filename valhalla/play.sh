@@ -50,6 +50,9 @@ printf '{\n    "ICD": {\n        "api_version": "1.4.363",\n        "library_arc
   "$MESA_LIB" > "$H/data/radeon_icd.json"
 export VK_DRIVER_FILES="$H/data/radeon_icd.json"
 export MESA_SHADER_CACHE_DIR="$H/data/mesa-cache" VKD3D_SHADER_CACHE_PATH="$H/data/vkd3d-cache"
+# Mesa keeps 1 GB of compiled shaders by default; the title's pipelines can outgrow that, and evicted
+# ones are compiled again (long starts, hitches). The cache is this game's alone.
+export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-10G}"
 export RADV_PERFTEST="${RADV_PERFTEST-nosam}" DISABLE_LSFGVK=1
 
 # A new prefix the first time; pads through SDL (DualSense/DualShock read as a mapped pad, not raw HID).
@@ -58,6 +61,7 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
   WINEDLLOVERRIDES='mscoree,mshtml=d;winemenubuilder.exe=d' "$WINE_BIN" wineboot -u >/dev/null 2>&1
   "$WINE_BIN" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v DisableHidraw /t REG_DWORD /d 1 /f >/dev/null 2>&1
   "$WINESERVER_BIN" -w
+  [ -f "$WINEPREFIX/system.reg" ] || { echo "Wine could not make the prefix in $WINEPREFIX (try: $WINE_BIN wineboot -u)"; exit 1; }
 fi
 # vkd3d-proton and DXVK's dxgi in the prefix, Microsoft's shader compiler beside the program.
 # (install, not cp: the sources may be read-only, and a read-only copy could not be replaced later.)
@@ -103,11 +107,28 @@ fi
 EXE="${EXE:-$H/bin/victory.exe}"
 run=("$WINE_BIN" "$EXE" run "$(win "$GAME/${GAME_EXE:-game.exe}")" --execute --console "${CONSOLE:-series-x}")
 [ -n "${SECS:-}" ] && run=(timeout "$SECS" "${run[@]}")
+# Feral GameMode (performance CPU governor and scheduling while the game runs), when it is installed;
+# GAMEMODE=0 to start without it.
+gamemode=no
+if [ "${GAMEMODE:-1}" != 0 ] && command -v gamemoderun >/dev/null; then run=(gamemoderun "${run[@]}"); gamemode=yes; fi
+# Wine waits on the kernel's NT sync driver when it can open /dev/ntsync (Linux 6.14+), else on the
+# wineserver: the driver is much cheaper for a title with many threads.
+if [ -r /dev/ntsync ] && [ -w /dev/ntsync ]; then ntsync=yes; else ntsync="no (load the ntsync module; docs/NIXOS.md)"; fi
 LOG="${LOG:-$H/logs/play.log}"
+printf 'play.sh: ntsync %s, gamemode %s, %s\n' "$ntsync" "$gamemode" "$("$WINE_BIN" --version 2>/dev/null)" | tee "$LOG"
+# Nothing of the game is left running, however play.sh ends (closed window, Ctrl+C, the launcher's Stop,
+# a closed terminal).
+cleanup() {
+  trap - EXIT INT TERM HUP
+  sleep 2; pkill -f '[v]ictory\.exe run' 2>/dev/null; "$WINESERVER_BIN" -k 2>/dev/null; sleep 2; pkill -9 -f '[v]ictory\.exe run' 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 cd "$H/bin"
-"${run[@]}" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g' > "$LOG"
+"${run[@]}" 2>&1 | sed -u 's/\x1b\[[0-9;]*m//g' >> "$LOG"
 rc=${PIPESTATUS[0]}
-# Nothing of the game is left running.
-sleep 2; pkill -f '[v]ictory\.exe run' 2>/dev/null; "$WINESERVER_BIN" -k 2>/dev/null; sleep 2; pkill -9 -f '[v]ictory\.exe run' 2>/dev/null
+cleanup
 echo "exit $rc" >> "$LOG"
 exit $rc
