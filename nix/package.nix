@@ -6,7 +6,7 @@
 {
   lib,
   stdenv,
-  makeWrapper,
+  makeShellWrapper,
   makeDesktopItem,
   copyDesktopItems,
   qt6,
@@ -63,7 +63,7 @@ stdenv.mkDerivation {
   dontWrapQtApps = true;
 
   nativeBuildInputs = [
-    makeWrapper
+    makeShellWrapper
     copyDesktopItems
     qt6.wrapQtAppsHook
   ];
@@ -83,9 +83,10 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
+  # Shell wrappers (not the binary ones wrapQtAppsHook brings): they need --run.
   postFixup = ''
-    makeWrapper $share/valhalla/play.sh $out/bin/valhalla-xmem-play ${lib.concatStringsSep " " envArgs}
-    makeWrapper ${python}/bin/python3 $out/bin/valhalla-xmem \
+    makeShellWrapper $share/valhalla/play.sh $out/bin/valhalla-xmem-play ${lib.concatStringsSep " " envArgs}
+    makeShellWrapper ${python}/bin/python3 $out/bin/valhalla-xmem \
       --add-flags $share/valhalla/launcher/valhalla.py \
       "''${qtWrapperArgs[@]}" \
       ${lib.concatStringsSep " " envArgs}
